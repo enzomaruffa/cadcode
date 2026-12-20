@@ -421,8 +421,12 @@ def _orient(
         }
 
     # Pareto set of runner-ups on (footprint, support) for swap-to-fit packing.
+    # Stability is a hard tier, so packing may not trade it away: a flat tray
+    # stood on its end to share a plate is not a runner-up.
     alts: list[dict] = []
     for m in eval_set:
+        if m is not chosen and unstable(m) > unstable(chosen):
+            continue
         area = m["footprint"]
         acost = m["cost"]
         amin = m["minutes"] or m["est_min"] or 0.0
