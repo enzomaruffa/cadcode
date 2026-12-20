@@ -87,13 +87,22 @@ def combine(features: dict[str, float], mult: dict[str, float] | None = None) ->
 
 
 def mesh_of(obj: Any) -> tuple[np.ndarray, np.ndarray]:
-    """Tessellate one build123d/OCP solid → (vertices (N,3), triangles (M,3))."""
+    """Tessellate one build123d/OCP solid → (vertices (N,3), triangles (M,3)),
+    in the solid's placed frame. ocp_tessellate returns the mesh in the local
+    frame and keeps the top-level Location apart, so it is applied here: a part
+    returned as ``Pos(...) * Rot(...) * shape`` must be scored as it sits."""
     from ocp_tessellate import convert as C
 
     group, instances = C.to_ocpgroup(obj)
     insts = C.tessellate_group(group, instances)[0]
     v = np.asarray(insts[0]["vertices"], dtype=np.float64).reshape(-1, 3)
     t = np.asarray(insts[0]["triangles"], dtype=np.int64).reshape(-1, 3)
+    loc = getattr(obj, "location", None)
+    if loc is not None:
+        trsf = loc.wrapped.Transformation()
+        m = np.array([[trsf.Value(i, j) for j in range(1, 5)] for i in range(1, 4)])
+        if not np.allclose(m, np.eye(3, 4)):
+            v = v @ m[:, :3].T + m[:, 3]
     return v, t
 
 

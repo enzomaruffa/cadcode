@@ -24,10 +24,8 @@ _SEED_ZONE = 2  # cells around a port sample that count as that port's zone
 
 
 def _mesh_of_all(objs: list[Any]) -> tuple[np.ndarray, np.ndarray]:
-    """One WORLD-FRAME (verts, tris) soup for every solid. build123d's own
-    ``tessellate`` applies each shape's Location; ``print_time.mesh_of`` does not
-    (it meshes the local frame — fine for the planner's identity-located parts,
-    silently wrong for placed assembly members)."""
+    """One WORLD-FRAME (verts, tris) soup for every solid, via build123d's own
+    ``tessellate``, which applies each shape's Location."""
     vs: list[np.ndarray] = []
     ts: list[np.ndarray] = []
     off = 0
