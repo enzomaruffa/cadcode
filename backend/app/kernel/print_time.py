@@ -53,7 +53,9 @@ PROFILE: dict[str, float] = {
 # instead of five collinear per-feature coefficients that overfit on few samples.
 FEATURES = ("wall_s", "skin_s", "infill_s", "support_s", "layers")
 GROUP = {"wall_s": "base", "skin_s": "base", "infill_s": "base", "support_s": "support", "layers": "base"}
-OVERHANG_COS = -math.sin(math.radians(45.0))  # nz below this ⇒ needs support
+# nz below this ⇒ needs support. Exactly-45° flanks self-support on real
+# slicers; the 1° margin keeps tessellation noise on them from counting.
+OVERHANG_COS = -math.sin(math.radians(46.0))
 
 
 def default_coeffs(profile: dict[str, float] | None = None) -> dict[str, float]:

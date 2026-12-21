@@ -724,6 +724,24 @@ def _alt_solid_mesh(base: Any, verts: Any, tris: Any, alt: dict) -> tuple[Any, t
     return solid, (v, tris)
 
 
+_SPLIT_MIN = 400.0  # mm² — even the BEST orientation is support-heavy → suggest a split
+_SPLIT_MIN_THICK = 15.0  # mm — thinner parts have no useful cut plane
+
+
+def split_hint(support: float, verts: Any) -> str | None:
+    """A split recipe when no orientation escapes heavy support, else None.
+    The honest fix is often two flat-backed halves printed cut-face down."""
+    extents = verts.max(axis=0) - verts.min(axis=0)
+    if support <= _SPLIT_MIN or float(extents.min()) < _SPLIT_MIN_THICK:
+        return None
+    h = float(extents[2])
+    return (
+        f"even the best orientation needs ~{support:.0f} mm² of support — consider splitting into two "
+        f"flat-backed halves: `a, b = split(part, bisect_by=Plane.XY.offset({h / 2:.1f}), keep=Keep.BOTH)` "
+        "then print both cut-face down (glue or add alignment pins)."
+    )
+
+
 def plan_print(
     items: list[dict],
     bed: tuple[float, float] = DEFAULT_BED,
@@ -975,7 +993,6 @@ def plan_print(
     # A part "needs support" when its best orientation still leaves meaningful
     # overhang area — surfaced so the user sees why a part costs what it does.
     _SUP_MIN = 25.0  # mm² — below this, overhang is negligible (chamfers etc.)
-    _SPLIT_MIN = 400.0  # mm² — even the BEST orientation is support-heavy → suggest a split
     stats = []
     for o in oriented:
         label, support, minutes, mesh = o["label"], o["support"], o["minutes"], o["mesh"]
@@ -998,16 +1015,10 @@ def plan_print(
             row["orientations"] = cands
         if o["swap"] is not None:
             row["swapped_to_fit"] = True
-        if support > _SPLIT_MIN:
-            # No orientation escapes heavy support — the honest fix is often to
-            # split into two flat-backed halves and print both cut-face down.
-            h = float(mesh[0][:, 2].max() - mesh[0][:, 2].min())
+        hint = split_hint(support, mesh[0])
+        if hint:
             row["suggest_split"] = True
-            row["split_hint"] = (
-                f"even the best orientation needs ~{support:.0f} mm² of support — consider splitting into two "
-                f"flat-backed halves: `a, b = split(part, bisect_by=Plane.XY.offset({h / 2:.1f}), keep=Keep.BOTH)` "
-                "then print both cut-face down (glue or add alignment pins)."
-            )
+            row["split_hint"] = hint
         stats.append(row)
     result: dict[str, Any] = {
         "ok": True,
