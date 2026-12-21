@@ -66,6 +66,7 @@ class Session:
                     specs=result.specs,
                     joints=result.joints,
                     motion=result.motion,
+                    fea=result.fea,
                     params=extract_params(self.doc.source),
                     stdout=result.stdout,
                 ).model_dump(),

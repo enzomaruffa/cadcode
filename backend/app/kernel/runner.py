@@ -20,6 +20,7 @@ import traceback as tb_mod
 from contextlib import contextmanager, redirect_stdout
 from typing import Any
 
+from app.kernel import fea as _fea
 from app.kernel import motion as _motion_paths
 from app.kernel.result import RunResult
 from app.tessellate import tessellate
@@ -28,7 +29,19 @@ SOURCE_FILENAME = "<cad-source>"
 _MISSING = object()
 # Ambient DSL names bound on builtins during a run (variables, so ruff B010
 # stays quiet): parts are imported as modules and wouldn't otherwise see them.
-_AMBIENT = ("require", "print_hint", "require_motion", "turn", "slide", "screw", "flow_port", "require_flow")
+_AMBIENT = (
+    "require",
+    "print_hint",
+    "require_motion",
+    "turn",
+    "slide",
+    "screw",
+    "flow_port",
+    "require_flow",
+    "simulate",
+    "Force",
+    "Displace",
+)
 # Soft wall-clock budget for one require_motion sweep. The scratch buffer runs
 # under a 10 s SIGALRM, so a runaway sweep must fail its spec before the whole
 # run gets killed; project verify has no alarm and simply honors the same cap.
@@ -253,6 +266,22 @@ def _make_namespace(
         )
         return passed
 
+    sims: list[dict[str, Any]] = []
+
+    def simulate(part: Any, fix: Any = None, load: Any = None, material: Any = None, **kw: Any) -> Any:
+        """Linear-elastic static FEA on ``part`` (see ``app.kernel.fea``): fixed
+        faces, a ``Force``/``Displace`` load (or a list), a ``lib.design``
+        material. Returns a SimResult whose numbers feed ``require``; a failed run
+        records a failed spec and returns NaNs. The field is kept for the
+        viewer's stress mode."""
+        from app.kernel.fea import simulate as _simulate
+
+        res = _simulate(part, fix, load, material, **kw)
+        if not res.ok:
+            specs.append({"passed": False, "message": res.summary()})
+        sims.append(res.record())
+        return res
+
     hints: list[dict[str, Any]] = []
 
     def print_hint(target: Any = None, *, flow: Any = None, cosmetic: bool = False, **_kw: Any) -> Any:
@@ -291,6 +320,10 @@ def _make_namespace(
         "flow_port": flow_port,
         "require_flow": require_flow,
         "print_hint": print_hint,
+        "simulate": simulate,
+        "Force": _fea.Force,
+        "Displace": _fea.Displace,
+        "__fea__": sims,
         "__print_hints__": hints,  # planner reads collected hints from here
         "__motion_sweeps__": sweeps,  # run_source resolves leaf ids + serializes
         "__flow_checks__": flow_checks,  # JSON-safe already; run_source attaches
@@ -486,6 +519,7 @@ def run_source(source: str, *, sandbox: bool = False) -> RunResult:
         joints=joints,
         motion=motion,
         flow=list(ns.get("__flow_checks__") or []),
+        fea=list(ns.get("__fea__") or []),
     )
 
 
@@ -516,6 +550,7 @@ def run_source_lean(source: str) -> dict:
         "ok": True,
         "specs": specs,
         "stdout": buf.getvalue(),
+        "fea": [{k: v for k, v in r.items() if k != "mesh"} for r in ns.get("__fea__") or []],
         "facts": _facts([(o, n) for (o, n, _c, _m) in objects]),
     }
 

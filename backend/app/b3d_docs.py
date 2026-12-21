@@ -124,6 +124,45 @@ _DSL: dict[str, dict[str, Any]] = {
             {"name": "label", "default": "''"},
         ],
     },
+    "simulate": {
+        "kind": "function",
+        "signature": "simulate(part, fix, load, material=PLA, *, print_up=(0,0,1), label='', max_tets=24000, timeout=90)",
+        "doc": "Linear-elastic static FEA on one solid (gmsh quadratic tets + scikit-fem). `fix` = face selection held "
+        "still; `load` = Force(faces, N, dir, bearing=False) or Displace(faces, mm, axis) or a list. Returns a result "
+        "with reaction_force (N), max_displacement (mm), max_von_mises (MPa), max_strain, max_strain_derated (layer "
+        "stress counted against layer_factor x yield), safety_factor + governing ('XY' or 'Z' across layers, along "
+        "print_up). Feed it to require: `require(sim.max_strain_derated < 0.03, ...)`. Cached by geometry + load case; "
+        "put it in a scene, not a part. Shown in the viewer's stress mode.",
+        "params": [
+            {"name": "part"},
+            {"name": "fix"},
+            {"name": "load"},
+            {"name": "material", "default": "PLA"},
+            {"name": "print_up", "default": "(0, 0, 1)"},
+            {"name": "label", "default": "''"},
+            {"name": "max_tets", "default": "24000"},
+            {"name": "timeout", "default": "90"},
+        ],
+    },
+    "Force": {
+        "kind": "class",
+        "signature": "Force(faces, newtons, direction='Z', bearing=False)",
+        "doc": "Load for simulate: total force in N along direction, spread over faces. bearing=True puts it on the "
+        "faces looking against the pull, cosine-weighted (a ring or pin pulling in a hole).",
+        "params": [
+            {"name": "faces"},
+            {"name": "newtons"},
+            {"name": "direction", "default": "'Z'"},
+            {"name": "bearing", "default": "False"},
+        ],
+    },
+    "Displace": {
+        "kind": "class",
+        "signature": "Displace(faces, mm, direction='Z')",
+        "doc": "Load for simulate: push faces by mm along an axis (other components free). The result's "
+        "reaction_force is the force it takes.",
+        "params": [{"name": "faces"}, {"name": "mm"}, {"name": "direction", "default": "'Z'"}],
+    },
     "Range": {
         "kind": "class",
         "signature": "Range(min, max)",

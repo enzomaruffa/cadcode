@@ -24,6 +24,7 @@ class RunResult:
     joints: list[dict[str, Any]] = field(default_factory=list)
     motion: list[dict[str, Any]] = field(default_factory=list)
     flow: list[dict[str, Any]] = field(default_factory=list)
+    fea: list[dict[str, Any]] = field(default_factory=list)
     stdout: str = ""
     # failure payload
     error: str | None = None
@@ -43,6 +44,7 @@ class RunResult:
         joints: list | None = None,
         motion: list | None = None,
         flow: list | None = None,
+        fea: list | None = None,
         stdout: str = "",
     ) -> RunResult:
         return cls(
@@ -56,6 +58,7 @@ class RunResult:
             joints=joints or [],
             motion=motion or [],
             flow=flow or [],
+            fea=fea or [],
             stdout=stdout,
         )
 
@@ -75,6 +78,7 @@ class RunResult:
             "joints": self.joints,
             "motion": self.motion,
             "flow": self.flow,
+            "fea": self.fea,
             "stdout": self.stdout,
             "error": self.error,
             "traceback": self.traceback,
@@ -94,6 +98,7 @@ class RunResult:
             joints=d.get("joints", []),
             motion=d.get("motion", []),
             flow=d.get("flow", []),
+            fea=d.get("fea", []),
             stdout=d.get("stdout", ""),
             error=d.get("error"),
             traceback=d.get("traceback", ""),

@@ -125,6 +125,8 @@ class GeometryPayload(BaseModel):
     # require_motion sweep records (per-pose transforms + contact) — the viewer
     # scrubs these in motion mode without a kernel round-trip
     motion: list[dict[str, Any]] = Field(default_factory=list)
+    # simulate() load cases (numbers + surface stress/strain field) for stress mode
+    fea: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class SimulationPayload(BaseModel):
