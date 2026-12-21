@@ -555,7 +555,8 @@ def _mesh(case: dict[str, Any], brep_path: str):
             local = float(np.min(thick[i]))
             return float(min(hmax, max(hmin, scale[0] * local / 2.0)))
 
-        # Predict the tet count (a gmsh tet of size h is ~0.12 h^3) and pre-scale
+        # Predict the tet count (~0.06 h^3 per tet: gmsh grades and refines curved
+        # faces below the requested size on thin parts) and pre-scale
         # so one meshing pass usually lands inside the budget.
         def local_h(x):
             _d, i = tree.query(x, k=6)
@@ -568,17 +569,22 @@ def _mesh(case: dict[str, Any], brep_path: str):
             if not len(h_in):
                 return 0.0
             h = np.clip(sc * h_in, hmin, hmax * sc)
-            return vol * float(np.mean(1.0 / (0.12 * h**3)))
+            return vol * float(np.mean(1.0 / (0.06 * h**3))) * fudge[0]
 
-        lo_s, hi_s = 1.0, 1.0
-        while predicted(hi_s) > case["max_tets"] * 0.9 and hi_s < 64:
-            hi_s *= 1.5
-        for _ in range(12):
-            if hi_s - lo_s < 0.01:
-                break
-            mid = (lo_s + hi_s) / 2
-            lo_s, hi_s = (mid, hi_s) if predicted(mid) > case["max_tets"] * 0.9 else (lo_s, mid)
-        scale[0] = hi_s
+        fudge = [1.0]
+
+        def fit_scale():
+            lo_s, hi_s = 1.0, 1.0
+            while predicted(hi_s) > case["max_tets"] * 0.9 and hi_s < 64:
+                hi_s *= 1.5
+            for _ in range(12):
+                if hi_s - lo_s < 0.01:
+                    break
+                mid = (lo_s + hi_s) / 2
+                lo_s, hi_s = (mid, hi_s) if predicted(mid) > case["max_tets"] * 0.9 else (lo_s, mid)
+            return hi_s
+
+        scale[0] = fit_scale()
 
         gmsh.model.mesh.setSizeCallback(size_cb)
         n_tets = 0
@@ -592,7 +598,10 @@ def _mesh(case: dict[str, Any], brep_path: str):
             n_tets = sum(len(tg) for ty, tg in zip(types, _tags, strict=True) if ty == 4)
             if n_tets <= case["max_tets"]:
                 break
-            scale[0] *= (n_tets / case["max_tets"]) ** (1 / 3) * 1.08
+            # Learn this part's actual/predicted ratio and refit the scale.
+            pred = predicted(scale[0])
+            fudge[0] *= n_tets / pred if pred > 0 else 2.0
+            scale[0] = max(fit_scale(), scale[0] * 1.05)
         _STATS["mesh_attempts"] = attempts
         _STATS["predicted_tets"] = round(predicted(scale[0]))
         node_tags, coords, _ = gmsh.model.mesh.getNodes()
