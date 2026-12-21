@@ -5,7 +5,7 @@ import math
 import pytest
 from build123d import Align, Axis, Box
 
-from app.kernel.fea import Displace, Force, simulate
+from app.kernel.fea import _MEM_CACHE, Displace, Force, _canonical, simulate
 from app.kernel.runner import run_source
 from lib.design import MATERIALS, PETG, PLA
 from lib.snapfit import cantilever_snap, cantilever_tip_deflection, cantilever_tip_stress, wedge_factor
@@ -119,3 +119,14 @@ show(beam)
     mesh = rec["mesh"]
     assert len(mesh["vertices"]) == len(mesh["strain"]) == len(mesh["von_mises"]) == len(mesh["displacement"])
     assert max(max(t) for t in mesh["triangles"]) < len(mesh["vertices"])
+
+
+def test_cache_ignores_last_digit_noise():
+    a = b"1 0.019999997772844468 0 0 -1 \n2 12.5 1e-17\n"
+    b = b"1 0.019999997772844523 0 0 -1 \n2 12.5 -3e-18\n"
+    assert _canonical(a) == _canonical(b)
+    part, root, tip = beam()
+    first = simulate(part, fix=root, load=Force(tip, 1.0, "Z"))
+    _MEM_CACHE.clear()
+    again = simulate(Box(L, B, H, align=(Align.MIN, Align.CENTER, Align.MIN)), fix=root, load=Force(tip, 1.0, "Z"))
+    assert first.ok and again.cached and again.max_von_mises == first.max_von_mises

@@ -25,6 +25,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -212,7 +213,7 @@ def _face_desc(f: Any) -> dict[str, Any]:
     from build123d import CenterOf
 
     c = f.center(CenterOf.MASS)
-    return {"c": [c.X, c.Y, c.Z], "a": float(f.area)}
+    return {"c": [round(c.X, 6), round(c.Y, 6), round(c.Z, 6)], "a": round(float(f.area), 6)}
 
 
 def _material_dict(material: Any) -> dict[str, Any]:
@@ -240,6 +241,21 @@ def _material_dict(material: Any) -> dict[str, Any]:
 def _surface_samples(solid: Any) -> tuple[list[list[float]], list[list[int]]]:
     verts, tris = solid.tessellate(0.05, 0.3)
     return [[v.X, v.Y, v.Z] for v in verts], [list(t) for t in tris]
+
+
+_FLOAT = re.compile(rb"-?\d+(?:\.\d*)?[eE][-+]?\d+|-?\d+\.\d*")
+
+
+def _round_float(m: re.Match) -> bytes:
+    v = float(m.group(0))
+    return b"0" if abs(v) < 1e-9 else b"%.7g" % v
+
+
+def _canonical(brep: bytes) -> bytes:
+    """BREP text with every float cut to 7 significant digits: OCC writes the
+    same solid with last-digit noise from run to run (parallel booleans,
+    fillets), which would otherwise defeat the cache."""
+    return _FLOAT.sub(_round_float, brep)
 
 
 def _cache_dir() -> Path:
@@ -279,7 +295,7 @@ def simulate(
     h = hashlib.sha256()
     h.update(FEA_VERSION.encode())
     h.update(Path(__file__).read_bytes())  # solver changes invalidate old results
-    h.update(brep)
+    h.update(_canonical(brep))
     h.update(json.dumps({k: v for k, v in case.items() if k != "samples"}, sort_keys=True).encode())
     key = h.hexdigest()
 
@@ -359,8 +375,8 @@ def _build_case(part, fix, load, material, print_up, max_tets, min_size, max_siz
         "max_tets": int(max_tets),
         "min_size": float(min_size),
         "max_size": float(max_size) if max_size else None,
-        "diag": float(bb.diagonal),
-        "volume": float(solid.volume),
+        "diag": round(float(bb.diagonal), 6),
+        "volume": round(float(solid.volume), 4),
         "samples": {"verts": verts, "tris": tris},
     }
     return case, brep
