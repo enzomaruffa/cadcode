@@ -9,6 +9,7 @@ import {
 } from "@cadcode/viewer";
 import { HTTP_URL } from "../config";
 import { useStore } from "../lib/store";
+import { stressScaleMax } from "../lib/stress";
 
 // The viewport is now our own renderer (@cadcode/viewer). The store contract is
 // unchanged: a pick becomes sendSelect(kind, shapeId, index); in highlight mode
@@ -51,7 +52,7 @@ export function Viewport() {
     const m = r?.mesh;
     if (!r?.ok || !m?.vertices || !m.triangles) return null;
     const values = (feaField === "strain" ? m.strain : m.von_mises) ?? [];
-    const max = (feaField === "strain" ? r.max_strain_derated : r.max_von_mises) ?? Math.max(...values, 0);
+    const max = stressScaleMax(r, feaField);
     return {
       key: `${activeFea}:${r.label}|${feaField}`,
       vertices: m.vertices,

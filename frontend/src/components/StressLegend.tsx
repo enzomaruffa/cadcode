@@ -1,5 +1,6 @@
 import { STRESS_STOPS } from "@cadcode/viewer";
 import { useStore } from "../lib/store";
+import { stressScaleMax } from "../lib/stress";
 
 const fmt = (v: number | null | undefined, digits = 1) => (v == null ? "—" : v.toFixed(digits));
 const pct = (v: number | null | undefined) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
@@ -14,7 +15,7 @@ export function StressLegend() {
   const setField = useStore((s) => s.setFeaField);
   const r = results[Math.min(active, results.length - 1)];
   if (!r) return null;
-  const max = field === "strain" ? r.max_strain_derated : r.max_von_mises;
+  const max = stressScaleMax(r, field);
   const gradient = `linear-gradient(to right, ${STRESS_STOPS.map(([t, c]) => `${c} ${t * 100}%`).join(", ")})`;
   const sfColor =
     r.safety_factor == null
@@ -53,7 +54,7 @@ export function StressLegend() {
           <div className="stress-scale" style={{ background: gradient }} />
           <div className="readout-row">
             <span>0</span>
-            <b>{field === "strain" ? pct(max) : `${fmt(max)} MPa`}</b>
+            <span>scale top {field === "strain" ? pct(max) : `${fmt(max)} MPa`}</span>
           </div>
           <div className="readout-row">
             <span>force</span>
@@ -78,8 +79,8 @@ export function StressLegend() {
             <b>{fmt(r.max_displacement, 3)} mm</b>
           </div>
           <div className="legend-stats">
-            {r.material} · {r.n_tets} tets · {r.cached ? "cached" : `${r.elapsed_s.toFixed(1)} s`} · grey = left out of
-            the peak · shape at true scale
+            {r.material} · {r.n_tets} tets · {r.cached ? "cached" : `${r.elapsed_s.toFixed(1)} s`} · grey = clamped or
+            pushed, left out of the peak · shape at true scale
           </div>
         </>
       )}
