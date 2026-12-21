@@ -37,18 +37,40 @@ OVERHANG_LIMIT = 45.0  # max unsupported overhang angle (deg)
 @dataclass(frozen=True)
 class Material:
     """A print material. ``density`` is g/cm³, ``cost_per_kg`` is currency/kg,
-    ``filament_d`` is FDM stock diameter in mm (0 for resin / non-filament)."""
+    ``filament_d`` is FDM stock diameter in mm (0 for resin / non-filament).
+
+    Mechanics (for ``simulate``, linear elastic): ``youngs_modulus`` and
+    ``yield_strength`` in MPa, ``yield_strain`` the strain at yield (the snap-fit
+    limit), ``poisson`` the Poisson ratio. ``layer_factor`` is the FDM derate for
+    stress ACROSS layers (print Z): interlayer strength = layer_factor x yield."""
 
     name: str
     density: float
     cost_per_kg: float
     filament_d: float = 1.75
+    youngs_modulus: float = 2000.0
+    yield_strength: float = 40.0
+    yield_strain: float = 0.03
+    poisson: float = 0.36
+    layer_factor: float = 0.5
+
+    @property
+    def z_strength(self) -> float:
+        """Yield strength across layers (MPa)."""
+        return self.yield_strength * self.layer_factor
+
+    def strength(self, direction: str = "XY") -> float:
+        """Yield strength in the layer plane ("XY") or across layers ("Z")."""
+        return self.z_strength if direction.upper() == "Z" else self.yield_strength
 
 
-PLA = Material("PLA", 1.24, 22.0)
-PETG = Material("PETG", 1.27, 25.0)
-ABS = Material("ABS", 1.04, 22.0)
-RESIN = Material("Resin", 1.10, 55.0, filament_d=0.0)  # SLA/DLP — no filament
+# Printed-part values (not filament datasheet bests): 100% infill, 0.2 mm layers.
+PLA = Material("PLA", 1.24, 22.0, youngs_modulus=3300.0, yield_strength=50.0, yield_strain=0.025, poisson=0.36)
+PETG = Material("PETG", 1.27, 25.0, youngs_modulus=2000.0, yield_strength=45.0, yield_strain=0.04, poisson=0.38)
+ABS = Material("ABS", 1.04, 22.0, youngs_modulus=2100.0, yield_strength=40.0, yield_strain=0.03, poisson=0.35)
+RESIN = Material(
+    "Resin", 1.10, 55.0, filament_d=0.0, youngs_modulus=2500.0, yield_strength=50.0, yield_strain=0.03, layer_factor=0.9
+)
 
 DEFAULT_MATERIAL = PLA
 MATERIALS = {m.name.upper(): m for m in (PLA, PETG, ABS, RESIN)}
