@@ -749,6 +749,23 @@ textarea {
   color: var(--on-accent);
 }
 
+/* Stress mode: load-case picker + color scale */
+.stress-case {
+  width: 100%;
+  max-width: 240px;
+  margin-bottom: var(--sp-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: 11px;
+}
+.stress-scale {
+  height: 8px;
+  border-radius: var(--r-sm);
+  margin-bottom: 2px;
+}
+
 /* Physical-properties readout panel + COM label */
 .physical-readout {
   min-width: 190px;

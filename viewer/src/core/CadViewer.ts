@@ -17,6 +17,7 @@ import { SelectionHighlight } from "../interaction/SelectionHighlight";
 import { Section, type SectionAxis } from "../interaction/Section";
 import { Measure } from "../interaction/Measure";
 import { PhysicalOverlay, type PhysicalData } from "../interaction/PhysicalOverlay";
+import { StressOverlay, type StressData } from "../interaction/StressOverlay";
 import { PhysicsClient } from "../physics/PhysicsClient";
 import type { RawJoint } from "../physics/protocol";
 
@@ -64,6 +65,7 @@ export class CadViewer {
   private section: Section;
   private measure: Measure;
   private physical: PhysicalOverlay;
+  private stress: StressOverlay;
   private grid: Grid;
   private gizmo: Gizmo;
   private physics: PhysicsClient;
@@ -117,6 +119,7 @@ export class CadViewer {
     this.section = new Section(this.scene);
     this.measure = new Measure(this.scene, container);
     this.physical = new PhysicalOverlay(this.scene, container);
+    this.stress = new StressOverlay(this.scene);
     this.grid = new Grid(this.scene);
     this.gizmo = new Gizmo();
     this.physics = new PhysicsClient(
@@ -151,6 +154,7 @@ export class CadViewer {
     this.clearGraph();
     const sg = buildSceneGraph(shapes, this.preset, this.resolution);
     this.sceneGraph = sg;
+    if (this.stress.active) sg.root.visible = false;
     this.scene.add(sg.root);
     this.applyPreset(sg.bbox);
     this.section.fitTo(sg.bbox);
@@ -476,6 +480,24 @@ export class CadViewer {
     this.requestRender();
   }
 
+  /** Stress mode: show one FEA load case's heatmap (deformed, true scale) in
+   *  place of the model, or null to restore the model. `fit` frames it. */
+  setStress(data: StressData | null, fit = false): void {
+    if (data) {
+      const box = this.stress.set(data);
+      if (this.sceneGraph) this.sceneGraph.root.visible = false;
+      if (fit && !box.isEmpty()) {
+        this.rig.fitTo(box);
+        this.controls.syncTarget(this.rig.target);
+        this.emitCameraChange();
+      }
+    } else {
+      this.stress.clear();
+      if (this.sceneGraph) this.sceneGraph.root.visible = true;
+    }
+    this.requestRender();
+  }
+
   /** Motion sim: place each moving leaf at an absolute pose (position + quaternion,
    * three.js order). Overwrites the baked pose — the model is tessellated once and
    * only its rigid transforms animate. */
@@ -599,6 +621,7 @@ export class CadViewer {
     this.section.dispose();
     this.measure.dispose();
     this.physical.dispose();
+    this.stress.dispose();
     this.grid.dispose();
     this.gizmo.dispose();
     this.post.dispose();

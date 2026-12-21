@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CadCanvas,
   type CadCanvasHandle,
@@ -43,6 +43,25 @@ export function Viewport() {
   const activeLine = useStore((s) => s.activeLine);
   const presentation = useStore((s) => s.presentation);
   const physical = useStore((s) => s.physical);
+  const feaResults = useStore((s) => s.feaResults);
+  const activeFea = useStore((s) => s.activeFea);
+  const feaField = useStore((s) => s.feaField);
+  const stress = useMemo(() => {
+    const r = feaResults[Math.min(activeFea, feaResults.length - 1)];
+    const m = r?.mesh;
+    if (!r?.ok || !m?.vertices || !m.triangles) return null;
+    const values = (feaField === "strain" ? m.strain : m.von_mises) ?? [];
+    const max = (feaField === "strain" ? r.max_strain_derated : r.max_von_mises) ?? Math.max(...values, 0);
+    return {
+      key: `${activeFea}:${r.label}|${feaField}`,
+      vertices: m.vertices,
+      triangles: m.triangles,
+      displacement: m.displacement ?? [],
+      values,
+      max,
+      excluded: m.excluded,
+    };
+  }, [feaResults, activeFea, feaField]);
   const joints = useStore((s) => s.joints);
   const hasDrive = joints.some((j) => j.range && (j.kind === "revolute" || j.kind === "prismatic"));
   const simFrames = useStore((s) => s.simFrames);
@@ -172,6 +191,7 @@ export function Viewport() {
         viewMode={viewMode}
         activeLine={activeLine}
         physical={physical}
+        stress={stress}
         physics={physics}
         joints={joints}
         onPick={onPick}

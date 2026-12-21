@@ -3,11 +3,12 @@ import { CadViewer, type InteractionMode, type ViewPreset } from "../core/CadVie
 import { TECHNICAL, PRESENTATION } from "../materials/materials";
 import type { SectionAxis } from "../interaction/Section";
 import type { PhysicalData } from "../interaction/PhysicalOverlay";
+import type { StressData } from "../interaction/StressOverlay";
 import type { NotifyChange, PickEvent, RenderPreset, TessShapes, ViewerOptions } from "../core/types";
 import type { RawJoint } from "../physics/protocol";
 
 export type RenderProfile = "technical" | "presentation";
-export type ViewMode = "technical" | "printability" | "highlight" | "geomdiff" | "physical" | "motion";
+export type ViewMode = "technical" | "printability" | "highlight" | "geomdiff" | "physical" | "motion" | "stress";
 
 // Modes that recolor / re-tessellate the mesh — they force the flat technical
 // preset so AO and tone mapping never distort the exact backend colors. Physical
@@ -22,6 +23,7 @@ export interface CadCanvasProps {
   activeLine?: number | null;
   highlight?: { faceLines?: number[] } | null;
   physical?: PhysicalData | null;
+  stress?: (StressData & { key: string }) | null; // FEA heatmap shown in place of the model
   physics?: boolean; // interactive gravity/drag playground
   joints?: RawJoint[]; // assembly joint graph → articulated physics constraints
   mode?: "select" | "section" | "measure";
@@ -176,6 +178,18 @@ export const CadCanvas = forwardRef<CadCanvasHandle, CadCanvasProps>(function Ca
     viewerRef.current?.setPhysical(props.viewMode === "physical" ? (props.physical ?? null) : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.physical, props.viewMode, props.geometryRev]);
+
+  // Stress mode: swap the model for the FEA heatmap; frame it when the load case changes.
+  const stressKey = useRef<string | null>(null);
+  useEffect(() => {
+    const v = viewerRef.current;
+    if (!v) return;
+    const s = props.viewMode === "stress" ? (props.stress ?? null) : null;
+    const caseKey = s ? s.key.split("|")[0] : null;
+    v.setStress(s, !!s && caseKey !== stressKey.current);
+    stressKey.current = caseKey;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.stress, props.viewMode, props.geometryRev]);
 
   return <div ref={containerRef} className={props.className ?? "viewport"} />;
 });

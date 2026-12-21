@@ -110,9 +110,37 @@ export interface GeometryPayload {
   physical?: PhysicalPayload | null;
   joints?: unknown[]; // assembly joint graph (typed as RawJoint[] where consumed)
   motion?: unknown[]; // require_motion sweep records (typed as MotionSweep[] where consumed)
+  fea?: FeaResult[]; // simulate() load cases
 }
 
-export type ViewMode = "technical" | "printability" | "highlight" | "physical" | "motion";
+export type ViewMode = "technical" | "printability" | "highlight" | "physical" | "motion" | "stress";
+
+// One simulate() load case (backend app/kernel/fea.py): the numbers + the FEA
+// surface (simulated part's frame) with per-vertex fields for stress mode.
+export interface FeaResult {
+  label: string;
+  ok: boolean;
+  error: string | null;
+  reaction_force: number | null;
+  max_displacement: number | null;
+  max_von_mises: number | null;
+  max_strain: number | null;
+  max_strain_derated: number | null;
+  safety_factor: number | null;
+  governing: string;
+  material: string;
+  n_tets: number;
+  elapsed_s: number;
+  cached: boolean;
+  mesh: {
+    vertices?: number[][];
+    triangles?: number[][];
+    displacement?: number[][];
+    von_mises?: number[];
+    strain?: number[];
+    excluded?: number[];
+  };
+}
 
 // One require_motion sweep, serialized by the kernel: per-pose transforms of the
 // moving leaf + boolean contact volume. Scrubbable without a kernel round-trip.

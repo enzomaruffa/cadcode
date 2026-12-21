@@ -2,6 +2,8 @@
 export { CadViewer, type InteractionMode, type ViewPreset } from "./core/CadViewer";
 export type { SectionAxis } from "./interaction/Section";
 export type { PhysicalData } from "./interaction/PhysicalOverlay";
+export type { StressData } from "./interaction/StressOverlay";
+export { STRESS_STOPS } from "./interaction/StressOverlay";
 export { CadCanvas } from "./react/CadCanvas";
 export type { CadCanvasProps, CadCanvasHandle, RenderProfile, ViewMode } from "./react/CadCanvas";
 export type { RawJoint } from "./physics/protocol";

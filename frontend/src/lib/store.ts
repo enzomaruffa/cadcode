@@ -34,6 +34,7 @@ import {
   type HistoryPayload,
   type MeasurementPayload,
   type MotionSweep,
+  type FeaResult,
   type Param,
   type PhysicalPayload,
   type SelectKind,
@@ -100,6 +101,9 @@ interface StoreState {
   params: Param[];
   joints: RawJoint[]; // assembly joint graph → articulated physics playground
   motionSweeps: MotionSweep[]; // require_motion records — scrubbable without a kernel round-trip
+  feaResults: FeaResult[]; // simulate() load cases — stress mode shows one as a heatmap
+  activeFea: number;
+  feaField: "strain" | "von_mises";
   activeSweep: number;
   simKind: "simulate" | "sweep"; // what the playback frames came from (readout units differ)
   viewMode: ViewMode;
@@ -154,6 +158,8 @@ interface StoreState {
   setViewMode: (mode: ViewMode) => void;
   setSimFrame: (frame: number) => void;
   setActiveSweep: (i: number) => void;
+  setActiveFea: (i: number) => void;
+  setFeaField: (f: "strain" | "von_mises") => void;
   toggleSimPlay: () => void;
   setBuildAxis: (axis: "Z" | "X" | "Y") => void;
   setActiveLine: (line: number | null) => void;
@@ -178,6 +184,7 @@ interface StoreState {
     joints?: RawJoint[],
     motion?: MotionSweep[],
     docId?: string,
+    fea?: FeaResult[],
   ) => void;
   setProjectPatch: (patch: {
     project: string;
@@ -279,11 +286,12 @@ async function runProjectDoc(origin: Origin, source: string) {
       params?: Param[];
       joints?: RawJoint[];
       motion?: MotionSweep[];
+      fea?: FeaResult[];
       error?: string;
       error_line?: number | null;
     } = await r.json();
     if (d.ok && d.shapes) {
-      useStore.getState().renderShapes(d.shapes, d.specs ?? [], d.joints ?? [], d.motion ?? [], docId);
+      useStore.getState().renderShapes(d.shapes, d.specs ?? [], d.joints ?? [], d.motion ?? [], docId, d.fea ?? []);
       useStore.setState({ params: d.params ?? [] }); // sliders for the edited project file
     } else if (d.ok) {
       useStore.setState({ error: null, runState: "ok", params: d.params ?? [] }); // ran, no geometry (project.py)
@@ -344,6 +352,9 @@ export const useStore = create<StoreState>()(
       params: [],
       joints: [],
       motionSweeps: [],
+      feaResults: [],
+      activeFea: 0,
+      feaField: "strain",
       activeSweep: 0,
       simKind: "simulate",
       viewMode: "technical",
@@ -438,6 +449,7 @@ export const useStore = create<StoreState>()(
                   p.stale || incomingMode !== "technical"
                     ? s.motionSweeps
                     : ((p.motion as MotionSweep[] | undefined) ?? []),
+                feaResults: p.stale || incomingMode !== "technical" ? s.feaResults : (p.fea ?? []),
                 printStats:
                   incomingMode === "printability"
                     ? ((p.print_stats as unknown as StoreState["printStats"]) ?? null)
@@ -639,11 +651,17 @@ export const useStore = create<StoreState>()(
           const sweeps = get().motionSweeps;
           if (sweeps.length > 0) get().setActiveSweep(get().activeSweep);
           else send(SET_MODE, { mode: "motion" });
+        } else if (mode === "stress") {
+          // simulate() results arrived with the geometry; the heatmap is local.
+          set({ printStats: null });
         } else {
           set({ printStats: null });
           send(SET_MODE, { mode: "technical" });
         }
       },
+
+      setActiveFea: (i) => set({ activeFea: i }),
+      setFeaField: (f) => set({ feaField: f }),
 
       setActiveSweep: (i) =>
         set((s) => {
@@ -770,8 +788,11 @@ export const useStore = create<StoreState>()(
                 : s.runTarget,
           };
         }),
-      renderShapes: (shapes, specs, joints = [], motion = [], docId) =>
+      renderShapes: (shapes, specs, joints = [], motion = [], docId, fea = []) =>
         set((s) => ({
+          feaResults: fea,
+          activeFea: Math.min(s.activeFea, Math.max(fea.length - 1, 0)),
+          viewMode: s.viewMode === "stress" && fea.length === 0 ? "technical" : s.viewMode,
           shapes,
           shapesDocId: docId ?? s.activeDocId,
           geometryRev: s.geometryRev + 1,

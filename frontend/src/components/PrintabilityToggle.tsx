@@ -1,5 +1,6 @@
 import { useStore } from "../lib/store";
 import { SimulationPlayback } from "./SimulationPlayback";
+import { StressLegend } from "./StressLegend";
 
 export function PrintabilityToggle() {
   const viewMode = useStore((s) => s.viewMode);
@@ -14,6 +15,7 @@ export function PrintabilityToggle() {
   // to a project file (rendered by the project runner). Disable them there.
   const isProjectFile = useStore((s) => !!s.docs.find((d) => d.id === s.activeDocId)?.origin);
   const hasSweeps = useStore((s) => s.motionSweeps.length > 0);
+  const hasFea = useStore((s) => s.feaResults.length > 0);
   const diagTitle = isProjectFile
     ? "Not available for project files yet — open a standalone part to use this"
     : undefined;
@@ -59,6 +61,18 @@ export function PrintabilityToggle() {
           }
         >
           motion
+        </button>
+        <button
+          className={viewMode === "stress" ? "on" : ""}
+          onClick={() => setViewMode("stress")}
+          disabled={!hasFea}
+          title={
+            hasFea
+              ? "Stress/strain heatmap of this file's simulate(...) load cases"
+              : "Add a simulate(...) load case to see its stress here"
+          }
+        >
+          stress
         </button>
         <button
           className={presentation ? "on" : ""}
@@ -145,6 +159,7 @@ export function PrintabilityToggle() {
         </div>
       )}
       {viewMode === "motion" && <SimulationPlayback />}
+      {viewMode === "stress" && <StressLegend />}
     </div>
   );
 }
