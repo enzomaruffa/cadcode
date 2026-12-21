@@ -596,10 +596,19 @@ def _mesh(case: dict[str, Any], brep_path: str):
             gmsh.model.mesh.generate(3)
             types, _tags, _nodes = gmsh.model.mesh.getElements(3)
             n_tets = sum(len(tg) for ty, tg in zip(types, _tags, strict=True) if ty == 4)
-            if n_tets <= case["max_tets"]:
-                break
-            # Learn this part's actual/predicted ratio and refit the scale.
             pred = predicted(scale[0])
+            if n_tets <= case["max_tets"]:
+                # Far under budget on a pre-scaled mesh: refine once with the
+                # learned ratio (resolution is what the budget is for).
+                if attempts > 1 or scale[0] <= 1.0 or n_tets >= 0.5 * case["max_tets"] or pred <= 0:
+                    break
+                fudge[0] *= n_tets / pred
+                finer = fit_scale()
+                if finer >= scale[0] * 0.95:
+                    break
+                scale[0] = finer
+                continue
+            # Learn this part's actual/predicted ratio and refit the scale.
             fudge[0] *= n_tets / pred if pred > 0 else 2.0
             scale[0] = max(fit_scale(), scale[0] * 1.05)
         _STATS["mesh_attempts"] = attempts
