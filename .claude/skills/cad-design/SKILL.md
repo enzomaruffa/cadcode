@@ -80,6 +80,25 @@ Void-connectivity flood fill, not CFD: any void path from an inlet that escapes 
 - `min_gap` seals channels ≤ itself (capillary assumption); a channel is only GUARANTEED open from ~2×`min_gap`, so probe a suspect gap with `min_gap` ≤ half its width.
 - Pass a `region` bracketing the joint — whole-device grids blow the cell cap, and the spec fails loudly telling you so.
 
+## Structural proofs — `simulate` for snaps, flexures and tabs that carry load
+
+```python
+from lib.design import PETG
+sim = simulate(part, fix=clamp_faces, load=Displace(lip_faces, 1.35, "-Z", at=hook_point), material=PETG,
+               label="release: thumb lifts the hook")
+require(sim.max_strain_derated <= SPEC_PETG_STRAIN, f"peak strain {sim.max_strain_derated:.2%}")
+require(SPEC_MIN <= sim.reaction_force <= SPEC_MAX, f"{sim.reaction_force:.1f} N to release")
+ring = simulate(tab, fix=cut_faces, load=Force(hole_faces, 150, "-X", bearing=True), material=PETG)
+require(ring.safety_factor >= 2, f"safety {ring.safety_factor:.1f} ({ring.governing})")
+```
+
+Linear static FEA (gmsh + scikit-fem), parts in PRINT orientation (`print_up` defaults to Z): stress across layers counts against `layer_factor` × yield and `governing` says which direction wins. Rules:
+- Put load cases in a **scene** (`scenes/sim_*.py`), not a part — first runs take seconds per case (cached after).
+- Simulate a **crop** around the feature (`part & Box(...)`) and clamp the cut faces; whole lids blow the tet budget.
+- `Displace` is force-controlled by default (a thumb/catch, free to tilt); `rigid=True` clamps the face and over-stiffens short faces. `at=` targets the move at a point (push the lip until the HOOK rises X).
+- Peaks at sharp re-entrant corners are singular (mesh-dependent); real prints round them. Read them as "this corner governs", fix with geometry, and say so.
+- Instant numbers for sliders: `from lib.snapfit import cantilever_snap` (Bayer formulas: strain, deflection/mating/retention force).
+
 ## Modular/grid systems
 
 Compute mating features in GRID space, not box space: exterior = `n*UNIT - GAP` centered in its grid region, and every foot/slot/groove positioned per grid cell — that's what makes cross-size combinations (a 2×1 onto two 1×1s) register. Same-footprint nesting is impossible with vertical walls; the honest capacity is (W−1)×(D−1) units inside — encode it as a spec, don't pretend otherwise.
