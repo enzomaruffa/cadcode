@@ -462,6 +462,37 @@ def _thickness_field(verts, tris, n_rays: int = 3000, seed: int = 7):
     return pts, thick
 
 
+def _inside_fraction_sizes(verts, tris, h_of, n: int = 3000, seed: int = 11):
+    """Monte Carlo over the bounding box: the points inside the solid (ray
+    parity) and the mesh size there, to predict the tet count before meshing."""
+    import numpy as np
+
+    v = np.asarray(verts, float)
+    t = np.asarray(tris, int)
+    a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
+    lo, hi = v.min(axis=0), v.max(axis=0)
+    rng = np.random.default_rng(seed)
+    pts = lo + rng.random((n, 3)) * (hi - lo)
+    d = np.array([0.5773, 0.5779, 0.5768])
+    d /= np.linalg.norm(d)
+    e1, e2 = b - a, c - a
+    p = np.cross(d, e2)
+    det = np.einsum("jk,jk->j", p, e1)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+    hits = np.zeros(n, dtype=int)
+    for s0 in range(0, n, 256):
+        tv = pts[s0 : s0 + 256, None, :] - a[None]
+        u = np.einsum("ijk,jk->ij", tv, p) * inv
+        q = np.cross(tv, e1[None])
+        w = np.einsum("k,ijk->ij", d, q) * inv
+        tt = np.einsum("ijk,jk->ij", q, e2) * inv
+        hits[s0 : s0 + 256] = (ok & (u >= 0) & (w >= 0) & (u + w <= 1) & (tt > 0)).sum(axis=1)
+    inside = pts[hits % 2 == 1]
+    box = float(np.prod(hi - lo))
+    return box * len(inside) / n, np.array([h_of(x) for x in inside]) if len(inside) else np.zeros(0)
+
+
 def _match_surfaces(gmsh, descs, diag):
     """Map face descriptors (centroid + area) to gmsh surface tags."""
     import numpy as np
@@ -524,9 +555,36 @@ def _mesh(case: dict[str, Any], brep_path: str):
             local = float(np.min(thick[i]))
             return float(min(hmax, max(hmin, scale[0] * local / 2.0)))
 
+        # Predict the tet count (a gmsh tet of size h is ~0.12 h^3) and pre-scale
+        # so one meshing pass usually lands inside the budget.
+        def local_h(x):
+            _d, i = tree.query(x, k=6)
+            return float(np.min(thick[i])) / 2.0
+
+        vol, h_in = _inside_fraction_sizes(case["samples"]["verts"], case["samples"]["tris"], local_h)
+        h_in = np.clip(h_in, hmin, hmax)
+
+        def predicted(sc):
+            if not len(h_in):
+                return 0.0
+            h = np.clip(sc * h_in, hmin, hmax * sc)
+            return vol * float(np.mean(1.0 / (0.12 * h**3)))
+
+        lo_s, hi_s = 1.0, 1.0
+        while predicted(hi_s) > case["max_tets"] * 0.9 and hi_s < 64:
+            hi_s *= 1.5
+        for _ in range(12):
+            if hi_s - lo_s < 0.01:
+                break
+            mid = (lo_s + hi_s) / 2
+            lo_s, hi_s = (mid, hi_s) if predicted(mid) > case["max_tets"] * 0.9 else (lo_s, mid)
+        scale[0] = hi_s
+
         gmsh.model.mesh.setSizeCallback(size_cb)
         n_tets = 0
+        attempts = 0
         for _attempt in range(4):
+            attempts += 1
             gmsh.model.mesh.clear()
             gmsh.option.setNumber("Mesh.MeshSizeMax", hmax * scale[0])
             gmsh.model.mesh.generate(3)
@@ -535,6 +593,8 @@ def _mesh(case: dict[str, Any], brep_path: str):
             if n_tets <= case["max_tets"]:
                 break
             scale[0] *= (n_tets / case["max_tets"]) ** (1 / 3) * 1.08
+        _STATS["mesh_attempts"] = attempts
+        _STATS["predicted_tets"] = round(predicted(scale[0]))
         node_tags, coords, _ = gmsh.model.mesh.getNodes()
         coords = coords.reshape(-1, 3)
         order = np.argsort(node_tags)
@@ -618,10 +678,18 @@ def _solver(K, D, basis):
     def solve(f, x):
         rhs = f[free] - Kfd @ x[D]
         sol, info = None, 1
+        t1 = time.monotonic()
+        its = [0]
+
+        def count(_xk):
+            its[0] += 1
+
         if prec is not None:
-            sol, info = cg(Kff, rhs, rtol=1e-7, maxiter=800, M=prec)
+            sol, info = cg(Kff, rhs, rtol=1e-7, maxiter=800, M=prec, callback=count)
         if info != 0 or sol is None:
+            _STATS["direct_fallbacks"] = _STATS.get("direct_fallbacks", 0) + 1
             sol = spsolve(Kff.tocsc(), rhs)
+        _STATS.setdefault("cg", []).append([its[0], round(time.monotonic() - t1, 2)])
         u = x.copy()
         u[free] = sol
         return u
